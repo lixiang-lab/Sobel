@@ -5,11 +5,11 @@ This repository provides an optimized CUDA implementation of a multi-directional
 ---
 
 ## Input Example
-<img src="lena.jpg" alt="Orignal Image" width="20%">
+<img src="./input/lena.jpg" alt="Orignal Image" width="20%">
 Lena
 
 ## Output Example
-<img src="result/output_x.bmp" alt="Filtered Image" width="20%"><img src="result/output_y.bmp" alt="Filtered Image" width="20%"><img src="result/output_diagonal1.bmp" alt="Filtered Image" width="20%"><img src="result/output_diagonal2.bmp" alt="Filtered Image" width="20%"><img src="result/output_mag.bmp" alt="Filtered Image" width="20%">
+<img src="./result/output_x.bmp" alt="Filtered Image" width="20%"><img src="./result/output_y.bmp" alt="Filtered Image" width="20%"><img src="./result/output_diagonal1.bmp" alt="Filtered Image" width="20%"><img src="./result/output_diagonal2.bmp" alt="Filtered Image" width="20%"><img src="./result/output_mag.bmp" alt="Filtered Image" width="20%">
 &emsp;&emsp;&emsp;Vertical&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Horizontal&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Diagonal (UR-LL)&emsp;&emsp;&emsp;Diagonal (UL-LR)&emsp;&emsp;&emsp;Combined
 
 ## ✨ Features
