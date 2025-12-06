@@ -10,7 +10,7 @@ Lena
 
 ## Output Example
 <img src="output_x.bmp" alt="Filtered Image" width="20%"><img src="output_y.bmp" alt="Filtered Image" width="20%"><img src="output_diagonal1.bmp" alt="Filtered Image" width="20%"><img src="output_diagonal2.bmp" alt="Filtered Image" width="20%"><img src="output_mag.bmp" alt="Filtered Image" width="20%">
-&emsp;&emsp;&emsp;Horizontal&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Vertical&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Diagonal (UL-LR)&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Diagonal (UR-LL)
+&emsp;&emsp;&emsp;Vertical&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Horizontal&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Diagonal (UR-LL)&emsp;&emsp;&emsp;Diagonal (UL-LR)&emsp;&emsp;&emsp;&emsp;&emsp;Combined
 
 ## ✨ Features
 
