@@ -92,6 +92,8 @@ Run:
 ```bash
 ./sobel
 ```
+> ⚠️ Change the architecture number to match your GPU in `CMakeLists.txt`. 
+> ⚠️ This code serves as a demonstration and includes some hard-coded parameters. To make it suitable for images of any size, the related parameters should be modified accordingly.
 
 ## Reference 
 ```bibtex
