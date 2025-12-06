@@ -19,25 +19,25 @@ output_mag.bmp
 
 - CUDA implementation using:
 
--- warp-level primitives (__shfl_sync)
+  → warp-level primitives (__shfl_sync)
 
--- separable convolution structure
+  → separable convolution structure
 
--- fully parallel memory access pattern
+  → fully parallel memory access pattern
 
--- CPU driver code using OpenCV for input/output images
+  → CPU driver code using OpenCV for input/output images
 
 - Outputs:
 
--- output_mag.bmp – combined magnitude
+  → output_mag.bmp – combined magnitude
 
--- output_x.bmp – horizontal gradient
+  → output_x.bmp – horizontal gradient
 
--- output_y.bmp – vertical gradient
+  → output_y.bmp – vertical gradient
 
--- output_d1.bmp – diagonal-1 gradient
+  → output_d1.bmp – diagonal-1 gradient
 
--- output_d2.bmp – diagonal-2 gradient
+  → output_d2.bmp – diagonal-2 gradient
 
 - Running time stored in time.txt
 ---
