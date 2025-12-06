@@ -6,7 +6,7 @@ This repository provides an optimized CUDA implementation of a multi-directional
 
 ## Input Example
 Lena.jpg
-<img src="lena.png" alt="Orignal Image" width="70%">
+<img src="lena.jpg" alt="Orignal Image" width="70%">
 
 ## Output Example
 output_mag.bmp
