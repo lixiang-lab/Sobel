@@ -1,6 +1,6 @@
 # Multi-directional 5×5 Sobel Operator on GPU
 
-This repository provides an optimized CUDA implementation of a multi-directional 5×5 Sobel operator (paper|(https://www.sciencedirect.com/science/article/abs/pii/S0743731523000400)), including horizontal, vertical, and diagonal edge detection.
+This repository provides an optimized CUDA implementation of a multi-directional 5×5 Sobel operator ([paper](https://www.sciencedirect.com/science/article/abs/pii/S0743731523000400)), including horizontal, vertical, and diagonal edge detection.
 
 ---
 
