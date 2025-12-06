@@ -6,14 +6,9 @@ This repository provides an optimized CUDA implementation of a multi-directional
 
 ## Input Example
 <img src="lena.jpg" alt="Orignal Image" width="20%">
-Lena.jpg
+
 ## Output Example
-<img src="output_x.bmp" alt="Filtered Image" width="20%">
-<img src="output_y.bmp" alt="Filtered Image" width="20%">
-<img src="output_diagonal1.bmp" alt="Filtered Image" width="20%">
-<img src="output_diagonal2.bmp" alt="Filtered Image" width="20%">
-<img src="output_mag.bmp" alt="Filtered Image" width="20%">
-horizontal, vertical , diagonal_major, diagonal_minor
+<img src="output_x.bmp" alt="Filtered Image" width="20%"><img src="output_y.bmp" alt="Filtered Image" width="20%"><img src="output_diagonal1.bmp" alt="Filtered Image" width="20%"><img src="output_diagonal2.bmp" alt="Filtered Image" width="20%"><img src="output_mag.bmp" alt="Filtered Image" width="20%">
 
 ## ✨ Features
 
