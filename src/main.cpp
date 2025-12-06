@@ -112,7 +112,7 @@ inline cv::Mat compute_gradient(const cv::Mat& padded_input,
 } // namespace sobel_like
 
 int main(){
-    const std::string input_path = "../lena.jpg";
+    const std::string input_path = "../input/lena.jpg";
 
     cv::Mat img = cv::imread(input_path, cv::IMREAD_GRAYSCALE);
     if (img.empty()) {
@@ -140,11 +140,11 @@ int main(){
     cv::imshow("Diagonal (UL-LR)",   g.diagonal_major);
     cv::imshow("Diagonal (UR-LL)",   g.diagonal_minor);
 
-    cv::imwrite("output_mag.bmp",        g.magnitude);
-    cv::imwrite("output_x.bmp",          g.horizontal);
-    cv::imwrite("output_y.bmp",          g.vertical);
-    cv::imwrite("output_diagonal1.bmp",  g.diagonal_major);
-    cv::imwrite("output_diagonal2.bmp",  g.diagonal_minor);
+    cv::imwrite("../result/output_mag.bmp",        g.magnitude);
+    cv::imwrite("../result/output_x.bmp",          g.horizontal);
+    cv::imwrite("../result/output_y.bmp",          g.vertical);
+    cv::imwrite("../result/output_diagonal1.bmp",  g.diagonal_major);
+    cv::imwrite("../result/output_diagonal2.bmp",  g.diagonal_minor);
 
     cv::waitKey(0);
     return EXIT_SUCCESS;

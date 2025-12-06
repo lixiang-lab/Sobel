@@ -330,7 +330,7 @@ void sobel_kernel(unsigned char *data,
 
     CUDA_CHECK(cudaGetLastError());
 
-    FILE *fp = fopen("time.txt", "a+");
+    FILE *fp = fopen("../result/time.txt", "a+");
     if (fp != nullptr) {
         fprintf(fp, "%lf\n", time_used/kIterations);
         fclose(fp);

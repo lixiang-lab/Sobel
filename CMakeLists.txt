@@ -16,7 +16,7 @@ message(${OpenCV_INCLUDE_DIRS})
 
 cuda_add_executable(
      sobel
-     sobel_kernel.cu main.cpp)
+     ./src/sobel_kernel.cu ./src/main.cpp)
 
 target_link_libraries( sobel ${OpenCV_LIBS} )
 

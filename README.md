@@ -9,22 +9,21 @@ This repository provides an optimized CUDA implementation of a multi-directional
 Lena
 
 ## Output Example
-<img src="output_x.bmp" alt="Filtered Image" width="20%"><img src="output_y.bmp" alt="Filtered Image" width="20%"><img src="output_diagonal1.bmp" alt="Filtered Image" width="20%"><img src="output_diagonal2.bmp" alt="Filtered Image" width="20%"><img src="output_mag.bmp" alt="Filtered Image" width="20%">
-&emsp;&emsp;&emsp;Vertical&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Horizontal&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Diagonal (UR-LL)&emsp;&emsp;&emsp;Diagonal (UL-LR)&emsp;&emsp;&emsp;&emsp;&emsp;Combined
+<img src="result/output_x.bmp" alt="Filtered Image" width="20%"><img src="result/output_y.bmp" alt="Filtered Image" width="20%"><img src="result/output_diagonal1.bmp" alt="Filtered Image" width="20%"><img src="result/output_diagonal2.bmp" alt="Filtered Image" width="20%"><img src="result/output_mag.bmp" alt="Filtered Image" width="20%">
+&emsp;&emsp;&emsp;Vertical&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Horizontal&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Diagonal (UR-LL)&emsp;&emsp;&emsp;Diagonal (UL-LR)&emsp;&emsp;&emsp;Combined
 
 ## ✨ Features
 
-- Optimized 5×5 multi-directional Sobel kernels (X, Y, D1, D2)
+- Optimized 5×5 multi-directional Sobel kernels 
 
 - CUDA implementation using:
 
-  → warp-level primitives (__shfl_sync)
+  → warp-level primitives
 
   → separable convolution structure
 
   → fully parallel memory access pattern
 
-  → CPU driver code using OpenCV for input/output images
 
 - Outputs:
 
@@ -38,6 +37,8 @@ Lena
 
   → output_d2.bmp – diagonal-2 gradient
 
+  → time.txt – runtime records
+
 - Running time stored in time.txt
 ---
 
@@ -47,6 +48,7 @@ SobelGPU_5x5/
 │── main.cpp
 ├── sobel_kernel.cu # Main GPU kernels
 ├── sobel_kernel.h
+├── result/  # bmp images and runtime record
 │── CMakeLists.txt
 │── LICENSE
 │── README.md
