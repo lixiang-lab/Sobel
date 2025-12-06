@@ -6,11 +6,11 @@ This repository provides an optimized CUDA implementation of a multi-directional
 
 ## Input Example
 Lena.jpg
-<img src="lena.jpg" alt="Orignal Image" width="70%">
+<img src="lena.jpg" alt="Orignal Image" width="20%">
 
 ## Output Example
 output_mag.bmp
-<img src="output_mag.bmp" alt="Filtered Image" width="70%">
+<img src="output_mag.bmp" alt="Filtered Image" width="20%">
 
 
 ## ✨ Features
@@ -58,20 +58,20 @@ SobelGPU_5x5/
 
 ## 📦 Requirements
 
-- **CUDA
+- **CUDA**
 
 -- Tested on CUDA 12.x
 
 -- Works on any NVIDIA GPU supporting CUDA and warp shuffle operations.
 
-- **OpenCV
+- **OpenCV**
 
 -- Required for image loading and saving.
 
 -- Tested on OpenCV 4.10.0
    (Other 4.x versions should also work.)
 
-- **CMake
+- **CMake**
 
 -- CMake ≥ 3.10
 
