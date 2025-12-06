@@ -1,0 +1,110 @@
+# Multi-directional 5×5 Sobel Operator on GPU
+
+This repository provides an optimized CUDA implementation of a multi-directional 5×5 Sobel operator, including horizontal, vertical, and diagonal edge detection.
+
+---
+
+## Input Example
+Lena.jpg
+<img src="lena.png" alt="Orignal Image" width="70%">
+
+## Output Example
+output_mag.bmp
+<img src="output_mag.bmp" alt="Filtered Image" width="70%">
+
+
+## ✨ Features
+
+- Optimized 5×5 multi-directional Sobel kernels (X, Y, D1, D2)
+
+-CUDA implementation using:
+
+-- warp-level primitives (__shfl_sync)
+
+-- separable convolution structure
+
+-- fully parallel memory access pattern
+
+-- CPU driver code using OpenCV for input/output images
+
+-Outputs:
+
+-- output_mag.bmp – combined magnitude
+
+-- output_x.bmp – horizontal gradient
+
+-- output_y.bmp – vertical gradient
+
+-- output_d1.bmp – diagonal-1 gradient
+
+-- output_d2.bmp – diagonal-2 gradient
+
+- Running time stored in time.txt
+---
+
+## 📂 Repository Structure
+```
+SobelGPU_5x5/
+│── main.cpp
+├── sobel_kernel.cu # Main GPU kernels
+├── sobel_kernel.h
+│── CMakeLists.txt
+│── LICENSE
+│── README.md
+```
+
+
+---
+
+## 📦 Requirements
+
+- **CUDA
+
+-- Tested on CUDA 12.x
+
+-- Works on any NVIDIA GPU supporting CUDA and warp shuffle operations.
+
+- **OpenCV
+
+-- Required for image loading and saving.
+
+-- Tested on OpenCV 4.10.0
+   (Other 4.x versions should also work.)
+
+- **CMake
+
+-- CMake ≥ 3.10
+
+---
+
+## 🔧 Build Project
+
+```bash
+mkdir build
+cd build
+cmake ..
+make -j
+```
+## 🚀 Running SobelGPU_5x5
+Run: 
+```bash
+./sobel
+```
+
+## Reference 
+```bibtex
+@article{chang2023multi,
+  title={Multi-directional Sobel operator kernel on GPUs},
+  author={Chang, Qiong and Li, Xiang and Li, Yun and Miyazaki, Jun},
+  journal={Journal of parallel and distributed computing},
+  volume={177},
+  pages={160--170},
+  year={2023},
+  publisher={Elsevier}
+}
+}
+```
+
+
+## 📜 License — MIT
+This project is released under the [MIT License](LICENSE).
