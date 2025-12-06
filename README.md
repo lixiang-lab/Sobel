@@ -17,7 +17,7 @@ output_mag.bmp
 
 - Optimized 5×5 multi-directional Sobel kernels (X, Y, D1, D2)
 
--CUDA implementation using:
+- CUDA implementation using:
 
 -- warp-level primitives (__shfl_sync)
 
@@ -27,7 +27,7 @@ output_mag.bmp
 
 -- CPU driver code using OpenCV for input/output images
 
--Outputs:
+- Outputs:
 
 -- output_mag.bmp – combined magnitude
 
