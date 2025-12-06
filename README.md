@@ -48,6 +48,7 @@ SobelGPU_5x5/
 │── main.cpp
 ├── sobel_kernel.cu # Main GPU kernels
 ├── sobel_kernel.h
+├── input/  # input images
 ├── result/  # bmp images and runtime record
 │── CMakeLists.txt
 │── LICENSE
