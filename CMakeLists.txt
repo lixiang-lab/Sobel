@@ -1,23 +1,21 @@
+cmake_minimum_required(VERSION 3.24)
+if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES AND NOT DEFINED ENV{CUDAARCHS})
+    set(CMAKE_CUDA_ARCHITECTURES native)
+endif()
+project(sobel LANGUAGES CXX CUDA)
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgcodecs)
 
-cmake_minimum_required(VERSION 3.16.3)
-project(sobel)
-find_package( OpenCV REQUIRED )
-find_package( CUDA REQUIRED )
+add_library(sobel_kernel STATIC src/sobel_kernel.cu)
+target_include_directories(sobel_kernel PUBLIC src)
 
-set(
-     CUDA_NVCC_FLAGS
-     ${CUDA_NVCC_FLAGS};
-     -O3 -lineinfo
-     -gencode=arch=compute_75,code=sm_75
-     )
+add_executable(sobel src/main.cpp)
+target_compile_features(sobel PRIVATE cxx_std_17)
+target_link_libraries(sobel PRIVATE sobel_kernel ${OpenCV_LIBS})
 
-include_directories(${OpenCV_INCLUDE_DIRS})
-message(${OpenCV_INCLUDE_DIRS})
-
-cuda_add_executable(
-     sobel
-     ./src/sobel_kernel.cu ./src/main.cpp)
-
-target_link_libraries( sobel ${OpenCV_LIBS} )
-
-
+option(BUILD_TESTING "Build the CPU reference check" OFF)
+if(BUILD_TESTING)
+    enable_testing()
+    add_executable(check_sobel tests/check.cpp)
+    target_link_libraries(check_sobel PRIVATE sobel_kernel)
+    add_test(NAME sobel_reference COMMAND check_sobel)
+endif()

@@ -1,354 +1,111 @@
-/**
-   This file is part of SobelGPU_5x5. (https://github.com/changqiong/SobelGPU_5x5.git).
+// Copyright (c) 2026 Xiang Li Lab (modifications)
 
-   Copyright (c) 2025 Qiong Chang.
-
-   SobelGPU_5x5 is free software: you can redistribute it and/or modify
-   it under the terms of the GNU General Public License as published by
-   the Free Software Foundation, either version 3 of the License, or
-   any later version.
-
-   SobelGPU_5x5 is distributed in the hope that it will be useful,
-   but WITHOUT ANY WARRANTY; without even the implied warranty of
-   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-   GNU General Public License for more details.
-
-   You should have received a copy of the GNU General Public License
-   along with SobelGPU_5x5.  If not, see <http://www.gnu.org/licenses/>.
-**/
-
-
-#include <stdio.h>
-#include <stdlib.h>
-#include <time.h>
-#include <math.h>
+#include "sobel_kernel.h"
 #include <cuda_runtime.h>
-#include <cuda_profiler_api.h>
-#include <sys/time.h>
-#define BLOCK_X 128
-#define BLOCK_Y 1
+#include <algorithm>
+#include <cstdint>
+#include <memory>
+#include <stdexcept>
 
-#define IMAGE_SIZE 1024        
-#define GRID_X 4*2+2    
-#define GRID_Y 128
+namespace {
+constexpr unsigned columns = 32, rows = 8, warps = 4;
 
-#define WRAP 32
-
-
-double cpuSecond() {
-    struct timeval tp;
-    gettimeofday(&tp, NULL);
-    return ((double)tp.tv_sec * 1000 + (double)tp.tv_usec * 1.e-3);
+__host__ __device__ size_t device_stride(unsigned width) {
+    return width < columns ? width : (width + columns - 1) / columns * columns;
 }
 
+struct Row {
+    int dx, smooth, delta, outer, inner;
+};
 
-__global__ void sobelOnGPU(
-    unsigned char *data,
-    unsigned char *out,
-    unsigned char *out_x,
-    unsigned char *out_y,
-    unsigned char *out_1,
-    unsigned char *out_3,
-    int W, 
-    int H)
-{
-    unsigned int numberblock = (IMAGE_SIZE / GRID_Y);
-    unsigned int col         = threadIdx.x + blockIdx.x * blockDim.x;
-    unsigned int row         = threadIdx.y + blockIdx.y * blockDim.y;
-    unsigned int row_g       = row * numberblock;
-    unsigned int laneID      = threadIdx.x & 0x1f;
-    unsigned int warpID      = (col >> 5) * 28;
-    unsigned int C           = W + 4;   // padded pitch
+__device__ Row horizontal(const unsigned char* p, unsigned right) {
+    const int a = p[0], e = p[right];
+    const unsigned lane = threadIdx.x & 3;
+    const int b = __shfl_sync(0xffffffffu, lane < 1 ? e : a, (lane+1) & 3, 4);
+    const int c = __shfl_sync(0xffffffffu, lane < 2 ? e : a, (lane+2) & 3, 4);
+    const int d = __shfl_sync(0xffffffffu, lane < 3 ? e : a, (lane+3) & 3, 4);
+    return {e-a + 2*(d-b), a+e + 4*(b+d) + 6*c, d-b,
+            3*(a+b+d+e) + c, a+e + 6*(b+d) + 8*c};
+}
 
-    int mySum_X[5], mySum_Y[5], mySum_1[5], mySum_2[5], mySum[5];
-    int gx = 0;
-    int gy = 0;
-    int g1 = 0;
-    int g3 = 0;
-    unsigned char temp = 0;
+__device__ int display_magnitude(int energy) {
+    const float q = float(energy >> 12) + 0.5f;
+    return min(255, int(q * rsqrtf(q)));
+}
 
-      mySum_Y[0] = data[(row_g + 0) * C + warpID + laneID];
-    mySum_Y[1] = data[(row_g + 1) * C + warpID + laneID];
-    mySum_Y[2] = data[(row_g + 2) * C + warpID + laneID];
-    mySum_Y[3] = data[(row_g + 3) * C + warpID + laneID];
-    mySum_Y[4] = data[(row_g + 4) * C + warpID + laneID];
-
-    mySum_X[0] = -mySum_Y[0] - 2*__shfl_down_sync(1, mySum_Y[0], 1, WRAP) 
-                 + 2*__shfl_down_sync(1, mySum_Y[0], 3, WRAP) 
-                 + __shfl_down_sync(1, mySum_Y[0], 4, WRAP);
-    
-    mySum_X[1] = -mySum_Y[1] - 2*__shfl_down_sync(1, mySum_Y[1], 1, WRAP) 
-                 + 2*__shfl_down_sync(1, mySum_Y[1], 3, WRAP) 
-                 + __shfl_down_sync(1, mySum_Y[1], 4, WRAP);
-    
-    mySum_X[2] = -mySum_Y[2] - 2*__shfl_down_sync(1, mySum_Y[2], 1, WRAP) 
-                 + 2*__shfl_down_sync(1, mySum_Y[2], 3, WRAP) 
-                 + __shfl_down_sync(1, mySum_Y[2], 4, WRAP);
-    
-    mySum_X[3] = -mySum_Y[3] - 2*__shfl_down_sync(1, mySum_Y[3], 1, WRAP) 
-                 + 2*__shfl_down_sync(1, mySum_Y[3], 3, WRAP) 
-                 + __shfl_down_sync(1, mySum_Y[3], 4, WRAP);
-    
-    mySum_X[4] = -mySum_Y[4] - 2*__shfl_down_sync(1, mySum_Y[4], 1, WRAP) 
-                 + 2*__shfl_down_sync(1, mySum_Y[4], 3, WRAP) 
-                 + __shfl_down_sync(1, mySum_Y[4], 4, WRAP);
-
-      mySum_2[0] = -mySum_Y[0] - 4*__shfl_down_sync(1, mySum_Y[0], 1, WRAP) 
-                 - 6*__shfl_down_sync(1, mySum_Y[0], 2, WRAP) 
-                 - 4*__shfl_down_sync(1, mySum_Y[0], 3, WRAP) 
-                 - __shfl_down_sync(1, mySum_Y[0], 4, WRAP);
-    
-    mySum_2[1] = -mySum_Y[1] - 4*__shfl_down_sync(1, mySum_Y[1], 1, WRAP) 
-                 - 6*__shfl_down_sync(1, mySum_Y[1], 2, WRAP) 
-                 - 4*__shfl_down_sync(1, mySum_Y[1], 3, WRAP) 
-                 - __shfl_down_sync(1, mySum_Y[1], 4, WRAP);
-    
-    mySum_2[2] = -mySum_Y[2] - 4*__shfl_down_sync(1, mySum_Y[2], 1, WRAP) 
-                 - 6*__shfl_down_sync(1, mySum_Y[2], 2, WRAP) 
-                 - 4*__shfl_down_sync(1, mySum_Y[2], 3, WRAP) 
-                 - __shfl_down_sync(1, mySum_Y[2], 4, WRAP);
-    
-    mySum_2[3] = -mySum_Y[3] - 4*__shfl_down_sync(1, mySum_Y[3], 1, WRAP) 
-                 - 6*__shfl_down_sync(1, mySum_Y[3], 2, WRAP) 
-                 - 4*__shfl_down_sync(1, mySum_Y[3], 3, WRAP) 
-                 - __shfl_down_sync(1, mySum_Y[3], 4, WRAP);
-    
-    mySum_2[4] = -mySum_Y[4] - 4*__shfl_down_sync(1, mySum_Y[4], 1, WRAP) 
-                 - 6*__shfl_down_sync(1, mySum_Y[4], 2, WRAP) 
-                 - 4*__shfl_down_sync(1, mySum_Y[4], 3, WRAP) 
-                 - __shfl_down_sync(1, mySum_Y[4], 4, WRAP);
-
-    mySum_1[0] = __shfl_down_sync(1, mySum_Y[0], 3, WRAP) 
-                 - __shfl_down_sync(1, mySum_Y[0], 1, WRAP);
-    
-    mySum_1[1] = __shfl_down_sync(1, mySum_Y[1], 3, WRAP) 
-                 - __shfl_down_sync(1, mySum_Y[1], 1, WRAP);
-    
-    mySum_1[2] = __shfl_down_sync(1, mySum_Y[2], 3, WRAP) 
-                 - __shfl_down_sync(1, mySum_Y[2], 1, WRAP);
-    
-    mySum_1[3] = __shfl_down_sync(1, mySum_Y[3], 3, WRAP) 
-                 - __shfl_down_sync(1, mySum_Y[3], 1, WRAP);
-    
-    mySum_1[4] = __shfl_down_sync(1, mySum_Y[4], 3, WRAP) 
-                 - __shfl_down_sync(1, mySum_Y[4], 1, WRAP);
-
-    mySum[0] = -3*mySum_Y[0] - 3*__shfl_down_sync(1, mySum_Y[0], 1, WRAP) 
-               - __shfl_down_sync(1, mySum_Y[0], 2, WRAP) 
-               - 3*__shfl_down_sync(1, mySum_Y[0], 3, WRAP) 
-               - 3*__shfl_down_sync(1, mySum_Y[0], 4, WRAP);
-    
-    mySum[1] = -mySum_Y[1] - 6*__shfl_down_sync(1, mySum_Y[1], 1, WRAP) 
-               - 8*__shfl_down_sync(1, mySum_Y[1], 2, WRAP) 
-               - 6*__shfl_down_sync(1, mySum_Y[1], 3, WRAP) 
-               - __shfl_down_sync(1, mySum_Y[1], 4, WRAP);
-    
-    mySum[2] = -mySum_Y[2] - 6*__shfl_down_sync(1, mySum_Y[2], 1, WRAP) 
-               - 8*__shfl_down_sync(1, mySum_Y[2], 2, WRAP) 
-               - 6*__shfl_down_sync(1, mySum_Y[2], 3, WRAP) 
-               - __shfl_down_sync(1, mySum_Y[2], 4, WRAP);
-    
-    mySum[3] = -mySum_Y[3] - 6*__shfl_down_sync(1, mySum_Y[3], 1, WRAP) 
-               - 8*__shfl_down_sync(1, mySum_Y[3], 2, WRAP) 
-               - 6*__shfl_down_sync(1, mySum_Y[3], 3, WRAP) 
-               - __shfl_down_sync(1, mySum_Y[3], 4, WRAP);
-    
-    mySum[4] = -3*mySum_Y[4] - 3*__shfl_down_sync(1, mySum_Y[4], 1, WRAP) 
-               - __shfl_down_sync(1, mySum_Y[4], 2, WRAP) 
-               - 3*__shfl_down_sync(1, mySum_Y[4], 3, WRAP) 
-               - 3*__shfl_down_sync(1, mySum_Y[4], 4, WRAP);
-
-    temp = data[(row_g + 5) * C + warpID + laneID];
-
-    gx = mySum_X[0] + 4*mySum_X[1] + 6*mySum_X[2] + 4*mySum_X[3] + mySum_X[4];
-    gy = mySum_2[0] + 2*mySum_2[1] - 2*mySum_2[3] - mySum_2[4];
-    
-    g1 = mySum[0] + (3*mySum_X[0] - 5*mySum_1[0]) 
-         + mySum[1] + (3*mySum_X[1]) 
-         + (mySum_X[2] + 6*mySum_1[2]) 
-         - mySum[3] + 3*mySum_X[3] 
-         - mySum[4] + (3*mySum_X[4] - 5*mySum_1[4]);
-    
-    g3 = mySum[0] - (3*mySum_X[0] - 5*mySum_1[0]) 
-         + mySum[1] - (3*mySum_X[1]) 
-         - (mySum_X[2] + 6*mySum_1[2]) 
-         - mySum[3] - 3*mySum_X[3] 
-         - mySum[4] - (3*mySum_X[4] - 5*mySum_1[4]);
-
-    if (blockIdx.x < GRID_X - 1) {
-        if (laneID < 28) {
-            out_x[(row_g) * W + warpID + laneID] = abs(gx) >> 3;
-            out_y[(row_g) * W + warpID + laneID] = abs(gy) >> 3;
-            out_1[(row_g) * W + warpID + laneID] = abs(g1) >> 3;
-            out_3[(row_g) * W + warpID + laneID] = abs(g3) >> 3;
-            out[(row_g) * W + warpID + laneID] = (abs(gx) + abs(gy) + abs(g1) + abs(g3)) >> 6;
-        }
-    } else {
-        if (col < 584 * (IMAGE_SIZE / 512) && laneID < 28) {
-            out_x[(row_g) * W + warpID + laneID] = abs(gx) >> 3;
-            out_y[(row_g) * W + warpID + laneID] = abs(gy) >> 3;
-            out_1[(row_g) * W + warpID + laneID] = abs(g1) >> 3;
-            out_3[(row_g) * W + warpID + laneID] = abs(g3) >> 3;
-            out[(row_g) * W + warpID + laneID] = (abs(gx) + abs(gy) + abs(g1) + abs(g3)) >> 6;
-        }
-    }
-
-    int index_Y  = 0;
-    int index_Y1 = 0;
-    int index_Y2 = 0;
-    int index_Y3 = 0;
-    int index_Y4 = 0;
-
-    #pragma unroll
-    for (int i = 1; i < numberblock; i++) {
-        index_Y  = (i - 1) % 5;
-        index_Y1 = i % 5;
-        index_Y2 = (i + 1) % 5;
-        index_Y3 = (i + 2) % 5;
-        index_Y4 = (i + 3) % 5;
-
-        mySum_Y[index_Y] = temp;
-        temp = data[(row_g + i + 5) * C + warpID + laneID];
-
-        mySum_X[index_Y] = -mySum_Y[index_Y] 
-                           - 2*__shfl_down_sync(1, mySum_Y[index_Y], 1, WRAP) 
-                           + 2*__shfl_down_sync(1, mySum_Y[index_Y], 3, WRAP) 
-                           + __shfl_down_sync(1, mySum_Y[index_Y], 4, WRAP);
-
-         mySum_2[index_Y] = -mySum_Y[index_Y] 
-                           - 4*__shfl_down_sync(1, mySum_Y[index_Y], 1, WRAP) 
-                           - 6*__shfl_down_sync(1, mySum_Y[index_Y], 2, WRAP) 
-                           - 4*__shfl_down_sync(1, mySum_Y[index_Y], 3, WRAP) 
-                           - __shfl_down_sync(1, mySum_Y[index_Y], 4, WRAP);
-
-        mySum_1[index_Y] = __shfl_down_sync(1, mySum_Y[index_Y], 3, WRAP) 
-                           - __shfl_down_sync(1, mySum_Y[index_Y], 1, WRAP);
-
-        mySum[index_Y] = -3*mySum_Y[index_Y] 
-                         - 3*__shfl_down_sync(1, mySum_Y[index_Y], 1, WRAP) 
-                         - __shfl_down_sync(1, mySum_Y[index_Y], 2, WRAP) 
-                         - 3*__shfl_down_sync(1, mySum_Y[index_Y], 3, WRAP) 
-                         - 3*__shfl_down_sync(1, mySum_Y[index_Y], 4, WRAP);
-
-        mySum[index_Y1] = -3*mySum_Y[index_Y1] 
-                          - 3*__shfl_down_sync(1, mySum_Y[index_Y1], 1, WRAP) 
-                          - __shfl_down_sync(1, mySum_Y[index_Y1], 2, WRAP) 
-                          - 3*__shfl_down_sync(1, mySum_Y[index_Y1], 3, WRAP) 
-                          - 3*__shfl_down_sync(1, mySum_Y[index_Y1], 4, WRAP);
-
-        mySum[index_Y4] = -mySum_Y[index_Y4] 
-                          - 6*__shfl_down_sync(1, mySum_Y[index_Y4], 1, WRAP) 
-                          - 8*__shfl_down_sync(1, mySum_Y[index_Y4], 2, WRAP) 
-                          - 6*__shfl_down_sync(1, mySum_Y[index_Y4], 3, WRAP) 
-                          - __shfl_down_sync(1, mySum_Y[index_Y4], 4, WRAP);
-        gx = mySum_X[index_Y1] + 4*mySum_X[index_Y2] + 6*mySum_X[index_Y3] 
-             + 4*mySum_X[index_Y4] + mySum_X[index_Y];
-        
-        gy = mySum_2[index_Y1] + 2*mySum_2[index_Y2] - 2*mySum_2[index_Y4] 
-             - mySum_2[index_Y];
-
-        g1 = mySum[index_Y1] + (3*mySum_X[index_Y1] - 5*mySum_1[index_Y1]) 
-             + mySum[index_Y2] + (3*mySum_X[index_Y2]) 
-             + (mySum_X[index_Y3] + 6*mySum_1[index_Y3]) 
-             - mySum[index_Y4] + 3*mySum_X[index_Y4] 
-             - mySum[index_Y] + (3*mySum_X[index_Y] - 5*mySum_1[index_Y]);
-
-        g3 = mySum[index_Y1] - (3*mySum_X[index_Y1] - 5*mySum_1[index_Y1]) 
-             + mySum[index_Y2] - (3*mySum_X[index_Y2]) 
-             - (mySum_X[index_Y3] + 6*mySum_1[index_Y3]) 
-             - mySum[index_Y4] - 3*mySum_X[index_Y4] 
-             - mySum[index_Y] - (3*mySum_X[index_Y] - 5*mySum_1[index_Y]);
-        if (blockIdx.x < GRID_X - 1) {
-            if (laneID < 28) {
-                out_x[(row_g + i) * W + warpID + laneID] = abs(gx) >> 3;
-                out_y[(row_g + i) * W + warpID + laneID] = abs(gy) >> 3;
-                out_1[(row_g + i) * W + warpID + laneID] = abs(g1) >> 3;
-                out_3[(row_g + i) * W + warpID + laneID] = abs(g3) >> 3;
-                out[(row_g + i) * W + warpID + laneID] = (abs(gx) + abs(gy) + abs(g1) + abs(g3)) >> 6;
+__global__ void sobel(const unsigned char* __restrict__ input, unsigned char* __restrict__ output,
+                      unsigned width, unsigned height) {
+    const unsigned start = (blockIdx.x * warps + threadIdx.y) * columns;
+    if (start >= width) return;
+    const unsigned x = start + threadIdx.x;
+    const size_t pitch = width + 4;
+    const size_t stride = device_stride(width), plane = stride * height;
+    const unsigned left = min(x, width + 3), right = min(4u, width + 3 - left);
+    const auto* column = input + left;
+    for (unsigned top = blockIdx.y * rows; top < height; top += gridDim.y * rows) {
+        const auto* base = column + size_t(top) * pitch;
+        const unsigned char* line[rows+4];
+        #pragma unroll
+        for (unsigned j = 0; j < rows+4; ++j)
+            line[j] = top+j < height+4 ? base + j*pitch : base;
+        Row a = horizontal(line[0], right), b = horizontal(line[1], right);
+        Row c = horizontal(line[2], right), d = horizontal(line[3], right);
+        #pragma unroll
+        for (unsigned i = 0; i < rows; ++i) {
+            const Row e = horizontal(line[i+4], right);
+            if (x < width && top+i < height) {
+                const int gx = a.dx + 4*b.dx + 6*c.dx + 4*d.dx + e.dx;
+                const int gy = e.smooth - a.smooth + 2*(d.smooth - b.smooth);
+                const int even = e.outer - a.outer + d.inner - b.inner;
+                const int odd = 3*(a.dx+b.dx+d.dx+e.dx) + c.dx
+                              - 5*(a.delta+e.delta) + 6*c.delta;
+                const int gd = even + odd, gt = even - odd;
+                const int energy = gx*gx + gy*gy + gd*gd + gt*gt;
+                const size_t p = size_t(top+i) * stride + x;
+                output[p]           = display_magnitude(energy);
+                output[plane+p]     = min(255, abs(gx) >> 3);
+                output[2*plane+p]   = min(255, abs(gy) >> 3);
+                output[3*plane+p]   = min(255, abs(gd) >> 3);
+                output[4*plane+p]   = min(255, abs(gt) >> 3);
             }
-        } else {
-            if (col < 584 * (IMAGE_SIZE / 512) && laneID < 28) {
-                out_x[(row_g + i) * W + warpID + laneID] = abs(gx) >> 3;
-                out_y[(row_g + i) * W + warpID + laneID] = abs(gy) >> 3;
-                out_1[(row_g + i) * W + warpID + laneID] = abs(g1) >> 3;
-                out_3[(row_g + i) * W + warpID + laneID] = abs(g3) >> 3;
-                out[(row_g + i) * W + warpID + laneID] = (abs(gx) + abs(gy) + abs(g1) + abs(g3)) >> 6;
-            }
+            a = b;
+            b = c;
+            c = d;
+            d = e;
         }
     }
 }
-void sobel_kernel(
-    unsigned char *data1,
-    unsigned char *G_result,
-    unsigned char *G_x,
-    unsigned char *G_y,
-    unsigned char *G_1,
-    unsigned char *G_3,
-    int W,
-    int H)
-{
 
-    unsigned char *out   = NULL;
-    unsigned char *out_x = NULL;
-    unsigned char *out_y = NULL;
-    unsigned char *out_1 = NULL;
-    unsigned char *out_3 = NULL;
-    unsigned char *data  = NULL;
+void check(cudaError_t status) {
+    if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
+}
+}
 
-    const int border = 2;
-    const size_t padded_size = static_cast<size_t>(W + 2 * border) * 
-                               static_cast<size_t>(H + 2 * border);
+void sobel_kernel(const unsigned char* padded, unsigned char* magnitude,
+                  unsigned char* x, unsigned char* y, unsigned char* d, unsigned char* dt,
+                  int width, int height, size_t input_stride, size_t output_stride) {
+    if (!padded || !magnitude || !x || !y || !d || !dt || width <= 0 || height <= 0)
+        throw std::invalid_argument("Expected nonempty input and five output buffers");
+    const size_t w = width, h = height, pitch = w+4;
+    if (!input_stride) input_stride = pitch;
+    if (!output_stride) output_stride = w;
+    if (input_stride < pitch || output_stride < w)
+        throw std::invalid_argument("Row stride is smaller than the row width");
+    const size_t input_bytes = pitch * (h+4), stride = device_stride(width), plane = stride * h;
+    if (plane > (SIZE_MAX - input_bytes) / 5)
+        throw std::overflow_error("Image is too large");
 
-    cudaMalloc((void**)&data,   (W + 4) * (H + 4) * sizeof(unsigned char));
-    cudaMalloc((void**)&out,    W * H * sizeof(unsigned char));
-    cudaMalloc((void**)&out_x,  W * H * sizeof(unsigned char));
-    cudaMalloc((void**)&out_y,  W * H * sizeof(unsigned char));
-    cudaMalloc((void**)&out_1,  W * H * sizeof(unsigned char));
-    cudaMalloc((void**)&out_3,  W * H * sizeof(unsigned char));
-
-    cudaMemcpy(data, data1, (W + 4) * (H + 4) * sizeof(unsigned char), 
-               cudaMemcpyHostToDevice);
-
-    dim3 block(BLOCK_X, BLOCK_Y);
-    dim3 grid(GRID_X, GRID_Y);
-
-    cudaEvent_t start, stop;
-    cudaEventCreate(&start);
-    cudaEventCreate(&stop);
-
-    cudaEventRecord(start);
-    for (int i = 0; i < 100; i++) {
-        sobelOnGPU<<<grid, block>>>(data, out, out_x, out_y, out_1, out_3, W, H);
+    unsigned char* data = nullptr;
+    check(cudaMalloc(&data, input_bytes + 5*plane));
+    std::unique_ptr<unsigned char, decltype(&cudaFree)> buffer(data, cudaFree);
+    auto* input = data + 5*plane;
+    check(cudaMemcpy2D(input, pitch, padded, input_stride, pitch, h+4, cudaMemcpyHostToDevice));
+    const unsigned grid_y = std::min(65535u, (unsigned(height)-1)/rows+1);
+    const dim3 grid((width-1)/(columns*warps)+1, grid_y);
+    sobel<<<grid, dim3(columns, warps)>>>(input, data, width, height);
+    check(cudaGetLastError());
+    for (auto* dst : {magnitude, x, y, d, dt}) {
+        check(cudaMemcpy2D(dst, output_stride, data, stride, w, h, cudaMemcpyDeviceToHost));
+        data += plane;
     }
-    cudaEventRecord(stop);
-    cudaEventSynchronize(stop);
-
-    float milliseconds = 0;
-    cudaEventElapsedTime(&milliseconds, start, stop);
-    float avg_time = milliseconds / 100;
-
-    printf("\n=== Performance ===\n");
-    printf("Kernel runtime: %.4f ms\n", avg_time);
-    printf("Throughput: %.2f MPix/s\n", (W * H) / (avg_time * 1000.0));
-    printf("Bandwidth Utilization: %.2f GB/s\n", 
-           (padded_size + 5 * W * H) / (avg_time * 1e6));
-
-    cudaEventDestroy(start);
-    cudaEventDestroy(stop);
-
-    cudaMemcpy(G_result, out,   W * H * sizeof(unsigned char), cudaMemcpyDeviceToHost);
-    cudaMemcpy(G_x,      out_x, W * H * sizeof(unsigned char), cudaMemcpyDeviceToHost);
-    cudaMemcpy(G_y,      out_y, W * H * sizeof(unsigned char), cudaMemcpyDeviceToHost);
-    cudaMemcpy(G_1,      out_1, W * H * sizeof(unsigned char), cudaMemcpyDeviceToHost);
-    cudaMemcpy(G_3,      out_3, W * H * sizeof(unsigned char), cudaMemcpyDeviceToHost);
-
-    cudaFree(out);
-    cudaFree(out_x);
-    cudaFree(out_y);
-    cudaFree(out_1);
-    cudaFree(out_3);
-    cudaFree(data);
-
-    cudaDeviceSynchronize();
-    cudaProfilerStop();
 }
