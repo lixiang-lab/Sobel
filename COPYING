@@ -672,3 +672,24 @@ may consider it more useful to permit linking proprietary applications with
 the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
+
+---
+
+src/main.cpp, src/sobel_kernel.cu, src/sobel_kernel.h (modified 2026-12-21)
+
+This file is part of SobelGPU_5x5. (https://github.com/changqiong/SobelGPU_5x5.git).
+
+Copyright (c) 2025 Qiong Chang.
+
+SobelGPU_5x5 is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+any later version.
+
+SobelGPU_5x5 is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with SobelGPU_5x5.  If not, see <http://www.gnu.org/licenses/>.
