@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Xiang Li Lab (modifications)
 
 #include "sobel_kernel.h"
+#include "sobel_device.h"
 #include <cuda_runtime.h>
 #include <algorithm>
 #include <cstdint>
@@ -76,14 +77,88 @@ __global__ void sobel(const unsigned char* __restrict__ input, unsigned char* __
     }
 }
 
-void check(cudaError_t status) {
-    if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
-}
+// The four entries are the unfinished responses of the next four output rows.
+// The diagonal responses share the sum and difference terms until the last row.
+__global__ void partial_sobel(const unsigned char* __restrict__ input, unsigned char* __restrict__ out,
+                              unsigned width, unsigned height) {
+    const unsigned start = (blockIdx.x * warps + threadIdx.y) * columns;
+
+    const unsigned x = start + threadIdx.x;
+    const unsigned left = min(x, width + 3), right = min(4u, width + 3 - left);
+    const unsigned pitch = width + 4;
+    const int stride = device_stride(width), plane = stride * height;
+    const unsigned top = blockIdx.y * rows;
+    int4 pending[4] = {};
+#pragma unroll
+    for (unsigned i = 0; i < rows + 4; i++) {
+        const Row a = horizontal(input + min(top + i, height + 3) * pitch + left, right);
+        const int three = 3 * a.dx, outer = three - 5 * a.delta;
+        const int4 end = pending[0];
+        pending[0] = {pending[1].x + 4 * a.dx, pending[1].y + 2 * a.smooth, pending[1].z + a.inner,
+                      pending[1].w + three};
+        pending[1] = {pending[2].x + 6 * a.dx, pending[2].y, pending[2].z, pending[2].w + a.dx + 6 * a.delta};
+        pending[2] = {pending[3].x + 4 * a.dx, pending[3].y - 2 * a.smooth, pending[3].z - a.inner,
+                      pending[3].w + three};
+        pending[3] = {a.dx, -a.smooth, -a.outer, outer};
+        if (i >= 4 && x < width && top + i - 4 < height) {
+            const int gx = end.x + a.dx, gy = end.y + a.smooth;
+            const int even = end.z + a.outer, odd = end.w + outer;
+            const int gd = even + odd, gt = even - odd;
+            const int p = (top + i - 4) * stride + x;
+            out[p] = display_magnitude(gx * gx + gy * gy + gd * gd + gt * gt);
+            out[plane + p] = min(255, abs(gx) >> 3);
+            out[2 * plane + p] = min(255, abs(gy) >> 3);
+            out[3 * plane + p] = min(255, abs(gd) >> 3);
+            out[4 * plane + p] = min(255, abs(gt) >> 3);
+        }
+    }
 }
 
-void sobel_kernel(const unsigned char* padded, unsigned char* magnitude,
-                  unsigned char* x, unsigned char* y, unsigned char* d, unsigned char* dt,
-                  int width, int height, size_t input_stride, size_t output_stride) {
+void check(cudaError_t status) {
+    if (status != cudaSuccess)
+        throw std::runtime_error(cudaGetErrorString(status));
+}
+} // namespace
+
+std::size_t sobel_device_stride(int width) {
+    if (width <= 0)
+        throw std::invalid_argument("Invalid width");
+    return device_stride(width);
+}
+
+void sobel_launch(const unsigned char* input, unsigned char* data, int width, int height, SobelPath path,
+                  cudaStream_t stream) {
+    if (!input || !data || data == input || width <= 0 || height <= 0)
+        throw std::invalid_argument("Expected separate input and output buffers");
+    if (device_stride(width) > SIZE_MAX / 5 / height)
+        throw std::overflow_error("Output too large");
+    const unsigned grid_y = std::min(65535u, (unsigned(height) - 1) / rows + 1);
+    const dim3 grid((width - 1) / (columns * warps) + 1, grid_y);
+    if (path == SobelPath::Auto && size_t(width) * height <= 1280 * 720) {
+        // Small images do not amortize the partial-sum setup on discrete GPUs.
+        int device, integrated;
+        check(cudaGetDevice(&device));
+        check(cudaDeviceGetAttribute(&integrated, cudaDevAttrIntegrated, device));
+        if (!integrated || size_t(width) * height < 16384)
+            path = SobelPath::Rows;
+    }
+    // The faster 32-bit address arithmetic is only valid for bounded planes.
+    if ((path == SobelPath::Auto || path == SobelPath::Partial) &&
+        (height > 65535 * int(rows) || device_stride(width) * height > 2147483647u / 5 ||
+         (size_t(width) + 4) * (size_t(height) + 4) > 0xffffffffu))
+        path = SobelPath::Rows;
+    if (path == SobelPath::Rows)
+        sobel<<<grid, dim3(columns, warps), 0, stream>>>(input, data, width, height);
+    else if (path == SobelPath::Partial || path == SobelPath::Auto)
+        partial_sobel<<<grid, dim3(columns, warps), 0, stream>>>(input, data, width, height);
+    else
+        throw std::invalid_argument("Unknown Sobel path");
+    check(cudaGetLastError());
+}
+
+void sobel_kernel(const unsigned char* padded, unsigned char* magnitude, unsigned char* x, unsigned char* y,
+                  unsigned char* d, unsigned char* dt, int width, int height, size_t input_stride,
+                  size_t output_stride) {
     if (!padded || !magnitude || !x || !y || !d || !dt || width <= 0 || height <= 0)
         throw std::invalid_argument("Expected nonempty input and five output buffers");
     const size_t w = width, h = height, pitch = w+4;
@@ -100,10 +175,7 @@ void sobel_kernel(const unsigned char* padded, unsigned char* magnitude,
     std::unique_ptr<unsigned char, decltype(&cudaFree)> buffer(data, cudaFree);
     auto* input = data + 5*plane;
     check(cudaMemcpy2D(input, pitch, padded, input_stride, pitch, h+4, cudaMemcpyHostToDevice));
-    const unsigned grid_y = std::min(65535u, (unsigned(height)-1)/rows+1);
-    const dim3 grid((width-1)/(columns*warps)+1, grid_y);
-    sobel<<<grid, dim3(columns, warps)>>>(input, data, width, height);
-    check(cudaGetLastError());
+    sobel_launch(input, data, width, height);
     for (auto* dst : {magnitude, x, y, d, dt}) {
         check(cudaMemcpy2D(dst, output_stride, data, stride, w, h, cudaMemcpyDeviceToHost));
         data += plane;

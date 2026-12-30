@@ -11,14 +11,15 @@ Qiong Chang, Xiang Li, Yun Li, Jun Miyazaki<br>
 ## Requirements
 
 - NVIDIA GPU and CUDA Toolkit
-- C++17 compiler and CMake 3.24 or later
-- OpenCV 4 with `core` and `imgcodecs`
+- C++17 compiler and CMake 3.22 or later
+- OpenCV 4 with `core` and `imgcodecs` for the CLI. Use `-DSOBEL_CLI=OFF` to build without OpenCV.
 
 ## Build
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build --parallel
+ctest --test-dir build --output-on-failure
 ```
 
 ## Usage
@@ -41,7 +42,7 @@ Each output directory contains five 8-bit grayscale BMPs, one for the gradient m
 
 ## CUDA API
 
-Link against `sobel_kernel`. All buffers are in host memory. Pad the input by two pixels on each side using `BORDER_REFLECT_101`. Each output holds `width × height` bytes.
+Link against `sobel_kernel`. The host API selects the kernel by image size and GPU. Pad the input by two pixels on each side using `BORDER_REFLECT_101`. Each output holds `width × height` bytes.
 
 ```cpp
 #include "sobel_kernel.h"
@@ -52,6 +53,8 @@ void detect(const unsigned char* padded, unsigned char* magnitude,
     sobel_kernel(padded, magnitude, x, y, d1, d2, width, height);
 }
 ```
+
+For GPU buffers, use `sobel_launch` in [sobel_device.h](src/sobel_device.h). Allocate five output planes with `sobel_device_stride(width)` bytes per row.
 
 ## Benchmark
 

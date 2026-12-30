@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Xiang Li Lab
 
 #include "sobel_kernel.h"
+#include "sobel_device.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -32,6 +33,34 @@ bool check(int w, int h, int gap = 0, Pattern pattern = randomGray) {
     sobel_kernel(input.data(), out[0].data(), out[1].data(), out[2].data(), out[3].data(),
                  out[4].data(), w, h, gap ? pitch : 0, gap ? stride : 0);
 
+    if (!gap && w <= 129 && h <= 128) {
+        const size_t step = sobel_device_stride(w), bytes = 5 * step * h;
+        unsigned char *src = nullptr, *dst = nullptr;
+        if (cudaMalloc(&src, input.size()) != cudaSuccess || cudaMalloc(&dst, bytes) != cudaSuccess)
+            return false;
+        std::vector<unsigned char> result(bytes);
+        if (cudaMemcpy(src, input.data(), input.size(), cudaMemcpyHostToDevice) != cudaSuccess)
+            return false;
+        cudaStream_t stream;
+        if (cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking) != cudaSuccess)
+            return false;
+        for (auto method : {SobelPath::Rows, SobelPath::Partial, SobelPath::Auto}) {
+            if (cudaMemsetAsync(dst, 0xa5, bytes, stream) != cudaSuccess)
+                return false;
+            sobel_launch(src, dst, w, h, method, stream);
+            if (cudaStreamSynchronize(stream) != cudaSuccess ||
+                cudaMemcpy(result.data(), dst, bytes, cudaMemcpyDeviceToHost) != cudaSuccess)
+                return false;
+            for (int k = 0; k < 5; ++k)
+                for (int y = 0; y < h; ++y)
+                    for (size_t x = 0; x < step; ++x)
+                        if (result[(k * h + y) * step + x] != (x < size_t(w) ? out[k][y * w + x] : 0xa5))
+                            return false;
+        }
+        cudaStreamDestroy(stream);
+        cudaFree(src);
+        cudaFree(dst);
+    }
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < stride; ++x) {
             int expected[5] = {}, energy = 0;
